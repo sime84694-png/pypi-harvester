@@ -1,0 +1,6 @@
+pika
+python-dotenv
+httpx
+defusedxml
+psycopg[binary]
+pytest
