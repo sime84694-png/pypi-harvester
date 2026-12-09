@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harvester-worker
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: harvester-worker
+  template:
+    metadata:
+      labels:
+        app: harvester-worker
+    spec:
+      containers:
+        - name: worker
+          image: harvester-worker:0.1
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: harvester-config
+            - secretRef:
+                name: harvester-secrets
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi

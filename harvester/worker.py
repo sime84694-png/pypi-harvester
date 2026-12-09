@@ -13,7 +13,7 @@ from harvester.mq import QUEUE, connect, declare_queues
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 DB_CONN = (
-    "host=localhost port=5434 dbname=harvest user=harvester "
+    f"host={os.getenv('POSTGRES_HOST', 'localhost')} port={os.getenv('POSTGRES_PORT', '5434')} dbname=harvest user=harvester "
     f"password={os.environ['POSTGRES_PASSWORD']}"
 )
 
@@ -89,7 +89,7 @@ def main() -> None:
     declare_queues(ch)
     ch.basic_qos(prefetch_count=1)
     done = 0
-    for method, _props, body in ch.consume(QUEUE, inactivity_timeout=5):
+    for method, _props, body in ch.consume(QUEUE, inactivity_timeout=None if os.getenv("RUN_FOREVER") else 5):
         if method is None:  # 5 s bez novih poruka, red je prazan
             break
         if process(db, body):

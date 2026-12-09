@@ -34,3 +34,18 @@ A small Python harvesting pipeline that discovers newly published PyPI packages,
     python -m pytest -v
 
 7 tests that need no network and no database: external calls are replaced with fakes (monkeypatch).
+
+## Run the worker in Kubernetes (kind)
+
+The worker image reads its settings from environment variables, so the same image runs locally and in Kubernetes. RabbitMQ and PostgreSQL stay in Docker Compose; the workers run as a Deployment.
+
+    kind create cluster --name harvester
+    docker build -t harvester-worker:0.1 . && kind load docker-image harvester-worker:0.1 --name harvester
+    kubectl create configmap harvester-config --from-literal=RABBITMQ_HOST=host.docker.internal --from-literal=POSTGRES_HOST=host.docker.internal --from-literal=POSTGRES_PORT=5434 --from-literal=RUN_FOREVER=1
+    kubectl create secret generic harvester-secrets --from-env-file=.env
+    kubectl apply -f k8s/worker-deployment.yaml
+    kubectl scale deployment/harvester-worker --replicas=5
+
+- Settings come from a ConfigMap, passwords from a Secret; neither is baked into the image.
+- The container runs as a non-root user, with CPU and memory requests and limits.
+- Deleting a pod shows self-healing; manual acks mean a message in progress is redelivered to another worker.

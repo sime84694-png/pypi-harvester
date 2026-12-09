@@ -12,7 +12,7 @@ QUEUE = "packages"
 def connect() -> pika.BlockingConnection:
     """Otvori konekciju na RabbitMQ (lozinka iz .env)."""
     creds = pika.PlainCredentials("harvester", os.environ["RABBITMQ_PASSWORD"])
-    return pika.BlockingConnection(pika.ConnectionParameters("localhost", 5672, credentials=creds))
+    return pika.BlockingConnection(pika.ConnectionParameters(os.getenv("RABBITMQ_HOST", "localhost"), 5672, credentials=creds))
 
 
 DLX = "packages.dlx"
