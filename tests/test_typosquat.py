@@ -1,10 +1,14 @@
 """Testovi pravila za typosquatting. Bez mreže i baze; većina testova koristi lažni scoring,
 a na kraju su testovi s pravom funkcijom similarity_score na stvarnom popisu popularnih paketa."""
+import json
+
 import pytest
 
 from harvester import typosquat
 from harvester.scoring import RULES
-from harvester.typosquat import MIN_SCORE, Popular, check_package, default_popular, max_distance
+from harvester.typosquat import (
+    DATA_PATH, MIN_SCORE, Popular, PopularListMissing, check_package, default_popular, load_popular, max_distance,
+)
 
 
 @pytest.fixture
@@ -187,10 +191,10 @@ def test_redoslijed_nalaza_je_deterministicki(lazni_score):
 
 # --- dopuna A: grupiranje po duljini ---
 
-def test_ime_od_1000_znakova_ne_usporeduje_se_ni_s_jednim(monkeypatch):
+def test_ime_od_1000_znakova_ne_usporeduje_se_ni_s_jednim(monkeypatch, testni_popis):
     pozivi = []
     monkeypatch.setattr(typosquat, "damerau_levenshtein", lambda a, b: pozivi.append((a, b)) or 99)
-    assert check_package("a" * 1000, default_popular()) == []
+    assert check_package("a" * 1000, testni_popis) == []
     assert pozivi == []
 
 
@@ -238,11 +242,44 @@ def test_popular_from_names_gradi_indekse():
     assert p.by_skeleton[typosquat.fold_confusables("google")] == ("google",)
 
 
-def test_default_popular_ima_5000_imena():
-    assert len(default_popular().names) == 5000
+# --- učitavanje popisa iz datoteke (datoteka nije u repozitoriju) ---
+
+def test_load_popular_cita_datoteku(tmp_path):
+    datoteka = tmp_path / "popis.json"
+    datoteka.write_text(json.dumps({"packages": ["alfa", "beta-gama"]}), encoding="utf-8")
+    assert load_popular(datoteka).names == {"alfa", "beta-gama"}
 
 
-# --- prava funkcija similarity_score na stvarnom popisu ---
+def test_load_popular_bez_datoteke_baca_gresku_s_uputom(tmp_path):
+    with pytest.raises(PopularListMissing) as e:
+        load_popular(tmp_path / "nema.json")
+    assert "python -m scripts.update_top_packages" in str(e.value)
+    assert isinstance(e.value, FileNotFoundError)
+
+
+def test_default_popular_bez_datoteke_baca_gresku_s_uputom(monkeypatch, tmp_path):
+    monkeypatch.setattr(typosquat, "DATA_PATH", tmp_path / "nema.json")
+    with pytest.raises(PopularListMissing, match="scripts.update_top_packages"):
+        default_popular()
+
+
+def test_default_popular_ne_pamti_gresku(monkeypatch, tmp_path):
+    datoteka = tmp_path / "popis.json"
+    monkeypatch.setattr(typosquat, "DATA_PATH", datoteka)
+    with pytest.raises(PopularListMissing):
+        default_popular()
+    datoteka.write_text(json.dumps({"packages": ["alfa"]}), encoding="utf-8")
+    assert default_popular().names == {"alfa"}  # nakon preuzimanja popisa isti proces radi dalje
+
+
+@pytest.mark.skipif(not DATA_PATH.is_file(), reason="popis nije preuzet (python -m scripts.update_top_packages)")
+def test_preuzeti_popis_ako_postoji_je_ispravan():
+    imena = default_popular().names
+    assert len(imena) == 5000
+    assert all(i == i.lower() for i in imena)
+
+
+# --- prava funkcija similarity_score na maloj testnoj listi ---
 
 @pytest.mark.parametrize("ime, popularni, pravilo", [
     ("reqeusts", "requests", "edit_distance"),
@@ -250,12 +287,12 @@ def test_default_popular_ima_5000_imena():
     ("requests-dev", "requests", "affix"),
     ("dateutil", "python-dateutil", "affix"),
 ])
-def test_pravi_scoring_pronalazi_poznate_typosquatove(ime, popularni, pravilo):
-    nalazi = check_package(ime)
+def test_pravi_scoring_pronalazi_poznate_typosquatove(testni_popis, ime, popularni, pravilo):
+    nalazi = check_package(ime, testni_popis)
     assert (popularni, pravilo) in pravila(nalazi), nalazi
     assert all(MIN_SCORE <= f.score <= 100 and f.rule in RULES for f in nalazi)
 
 
 @pytest.mark.parametrize("ime", ["requests", "Requests", "numpy", "flask-cors", "pytest-cov", "my-very-own-unrelated-project-name", "zqxjkvw"])
-def test_pravi_scoring_ne_oznacava_cista_imena(ime):
-    assert check_package(ime) == []
+def test_pravi_scoring_ne_oznacava_cista_imena(testni_popis, ime):
+    assert check_package(ime, testni_popis) == []

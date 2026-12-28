@@ -4,7 +4,9 @@ Pokretanje iz korijena projekta:  python -m scripts.update_top_packages
 
 Izvor: https://github.com/hugovk/top-pypi-packages (preuzimanja u zadnjih 30 dana).
 Preuzima se samo JSON s imenima i brojem preuzimanja; ništa se ne instalira niti pokreće.
-Testovi i detektor čitaju lokalnu kopiju i ne trebaju mrežu.
+Rezultat se sprema u harvester/data/top-pypi-packages.json. Ta datoteka NIJE u repozitoriju (u .gitignore je),
+jer izvorni repozitorij nema licencu, pa pravo na redistribuciju nije jasno. Detektor čita lokalnu kopiju
+i ne treba mrežu; testovi ne trebaju ni datoteku.
 """
 import json
 from pathlib import Path

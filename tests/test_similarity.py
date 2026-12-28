@@ -1,13 +1,10 @@
 """Testovi pomoćnih funkcija za usporedbu imena i lokalne kopije popisa popularnih paketa (bez mreže)."""
 import json
-from pathlib import Path
 
 import pytest
 
 from harvester.similarity import damerau_levenshtein, fold_confusables, normalize_name
 from scripts.update_top_packages import build_dataset
-
-DATA = Path(__file__).resolve().parent.parent / "harvester" / "data" / "top-pypi-packages.json"
 
 
 # --- normalize_name (PEP 503) ---
@@ -111,19 +108,6 @@ def test_damerau_levenshtein_je_simetrican(a, b):
 def test_damerau_levenshtein_duga_imena_su_brza_i_tocna():
     a, b = "a" * 1000, "a" * 999 + "b"
     assert damerau_levenshtein(a, b) == 1
-
-
-# --- lokalna kopija popisa popularnih ---
-
-def test_popis_popularnih_ima_5000_normaliziranih_jedinstvenih_imena():
-    data = json.loads(DATA.read_text(encoding="utf-8"))
-    imena = data["packages"]
-    assert data["count"] == len(imena) == 5000
-    assert len(set(imena)) == 5000
-    assert all(normalize_name(i) == i for i in imena)
-    assert {"requests", "numpy", "typing-extensions"} <= set(imena)
-    assert data["source_url"].startswith("https://")
-    assert data["last_update"]
 
 
 # --- build_dataset ---

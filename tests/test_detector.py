@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import psycopg
 import pytest
 
-from harvester import detector
+from harvester import detector, typosquat
 from harvester.db import ReconnectingDb
 from harvester.typosquat import Popular
 
@@ -273,6 +273,21 @@ def test_main_potvrduje_dobre_poruke_a_pokvarene_odbija_bez_vracanja_u_red(monke
     assert any(p[0] == "queue_declare" for p in kanal.pozivi)  # topologija je deklarirana
     assert veza.zatvorena
     assert list(s.checks) == ["reqeusts", "flask-nesto-novo"]
+
+
+def test_main_staje_odmah_ako_popis_nedostaje_i_ne_dira_redove(monkeypatch, tmp_path):
+    monkeypatch.setattr(typosquat, "DATA_PATH", tmp_path / "nema.json")
+
+    def ne_smije_se_pozvati(*a, **k):
+        raise AssertionError("detektor se ne smije spajati na RabbitMQ ni na bazu bez popisa")
+
+    monkeypatch.setattr(detector, "connect", ne_smije_se_pozvati)
+    monkeypatch.setattr(detector, "ReconnectingDb", ne_smije_se_pozvati)
+    with pytest.raises(SystemExit) as e:
+        detector.main()
+    poruka = str(e.value.code)
+    assert "python -m scripts.update_top_packages" in poruka
+    assert "GREŠKA" in poruka
 
 
 def test_main_s_run_forever_nema_inactivity_timeout(monkeypatch):

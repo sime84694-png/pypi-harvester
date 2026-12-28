@@ -4,13 +4,14 @@ Koristi samo imena paketa. Ništa se ne preuzima, ne instalira i ne pokreće.
 """
 import json
 import os
+import sys
 
 import psycopg
 
 from harvester.db import ReconnectingDb
 from harvester.mq import DETECTOR_QUEUE, connect, declare_queues
 from harvester.similarity import normalize_name
-from harvester.typosquat import Finding, Popular, check_package, default_popular
+from harvester.typosquat import Finding, Popular, PopularListMissing, check_package, default_popular
 
 # Greške koje znače prekinutu ili neispravnu vezu; samo za njih ima smisla obnoviti vezu.
 CONNECTION_ERRORS = (psycopg.OperationalError, psycopg.InterfaceError)
@@ -62,7 +63,12 @@ def process(database: ReconnectingDb, body: bytes, popular: Popular | None = Non
 
 
 def main() -> None:
-    popular = default_popular()
+    # Popis se učitava prije spajanja na RabbitMQ: ako ga nema, detektor staje odmah
+    # i nijedna poruka se ne uzima iz reda (pa ne može završiti ni u DLQ-u).
+    try:
+        popular = default_popular()
+    except PopularListMissing as e:
+        sys.exit(f"GREŠKA: {e}")
     database = ReconnectingDb()
     conn = connect()
     ch = conn.channel()

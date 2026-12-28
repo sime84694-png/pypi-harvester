@@ -82,9 +82,22 @@ class Popular:
         )
 
 
-def load_popular(path: Path = DATA_PATH) -> Popular:
-    """Učitaj lokalnu kopiju popisa popularnih paketa (bez mreže)."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+class PopularListMissing(FileNotFoundError):
+    """Lokalna datoteka s popisom popularnih paketa ne postoji (nije u repozitoriju, preuzima se zasebno)."""
+
+
+def load_popular(path: Path | None = None) -> Popular:
+    """Učitaj lokalnu kopiju popisa popularnih paketa (bez mreže).
+
+    Baca PopularListMissing s uputom za preuzimanje ako datoteke nema.
+    """
+    path = Path(path or DATA_PATH)
+    if not path.is_file():
+        raise PopularListMissing(
+            f"Popis popularnih paketa nije pronađen: {path}\n"
+            "Preuzmi ga iz korijena projekta naredbom: python -m scripts.update_top_packages"
+        )
+    data = json.loads(path.read_text(encoding="utf-8"))
     return Popular.from_names(data["packages"])
 
 
