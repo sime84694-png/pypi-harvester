@@ -1,6 +1,7 @@
 """Ocjena sličnosti imena paketa s popularnim paketom. Funkciju implementira vlasnik projekta."""
 
 from harvester.similarity import damerau_levenshtein
+
 RULES = ("edit_distance", "lookalike", "affix")
 
 

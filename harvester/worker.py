@@ -8,14 +8,10 @@ import psycopg
 from dotenv import load_dotenv
 
 from harvester.crawler import fetch
+from harvester.db import connect as connect_db
 from harvester.mq import QUEUE, connect, declare_queues
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
-
-DB_CONN = (
-    f"host={os.getenv('POSTGRES_HOST', 'localhost')} port={os.getenv('POSTGRES_PORT', '5434')} dbname=harvest user=harvester "
-    f"password={os.environ['POSTGRES_PASSWORD']}"
-)
 
 
 def get_metadata(name: str) -> dict | None:
@@ -83,7 +79,7 @@ def process(db: psycopg.Connection, body: bytes) -> bool:
 
 
 def main() -> None:
-    db = psycopg.connect(DB_CONN, autocommit=True)
+    db = connect_db()
     conn = connect()
     ch = conn.channel()
     declare_queues(ch)
