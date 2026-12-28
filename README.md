@@ -54,22 +54,27 @@ Inserts use `ON CONFLICT DO NOTHING`, so a repeated message creates no duplicate
 
 ### Popular package list
 
-`harvester/data/top-pypi-packages.json` is a local copy of the first 5,000 names from [hugovk/top-pypi-packages](https://github.com/hugovk/top-pypi-packages) (most downloaded in the last 30 days), taken from `https://hugovk.github.io/top-pypi-packages/top-pypi-packages.min.json`. The snapshot is dated 2026-12-01 and is stored in the repository, so the detector and the tests need no network. To refresh it manually:
+The detector compares names with the 5,000 most downloaded PyPI packages, taken from [hugovk/top-pypi-packages](https://github.com/hugovk/top-pypi-packages) (a monthly dump of the most downloaded packages in the last 30 days, fetched from `https://hugovk.github.io/top-pypi-packages/top-pypi-packages.min.json`). According to its README, upstream builds the data from the public ClickHouse PyPI dataset (ClickPy); those terms were not checked.
+
+**The list is not in this repository.** The upstream repository has no licence file and its README states no terms, so the right to redistribute the data is unclear. The local copy `harvester/data/top-pypi-packages.json` is therefore in `.gitignore` and has to be downloaded separately, before running the detector and before building the Docker image:
 
     python -m scripts.update_top_packages
 
-The licence of that data has not been checked here; check it before redistributing the file.
+The command keeps only the names, normalized and ordered by downloads, and records the date of the upstream snapshot. It is the only code that contacts that URL; run it again to refresh the list (upstream updates monthly). The detector and the tests never use the network.
+
+If the file is missing, the detector exits immediately with a message naming this command. It does so before connecting to RabbitMQ, so no message is taken from the queue or dead-lettered. The Dockerfile copies `harvester/` from the working directory and `.dockerignore` does not exclude the list, so an image built without the file would make the detector exit with that message.
 
 ## Run locally
 
     cp .env.example .env
     docker compose up -d
     python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
+    python -m scripts.update_top_packages
     python -m harvester.crawler
     python -m harvester.worker
     python -m harvester.detector
 
-Without `RUN_FOREVER=1` the worker and the detector stop after 5 seconds without messages.
+`scripts.update_top_packages` downloads the popular package list that the detector needs (see above); the worker does not need it. Without `RUN_FOREVER=1` the worker and the detector stop after 5 seconds without messages.
 
 The new tables are created by `db/init.sql` only when the PostgreSQL volume is created. `init.sql` contains the same definitions as the migration, but this has not been tested on a fresh volume. For a database that already exists, run the migration (it is idempotent, so running it twice is safe):
 
@@ -84,13 +89,14 @@ To try the detector on chosen names (`send.py` publishes to the same exchange as
 
     python -m pytest -v
 
-219 tests that need no network, no database and no RabbitMQ: external calls are replaced with fakes (monkeypatch), and the detector tests use an in-memory fake of the database that models the unique keys and rollback. A few tests in `tests/test_typosquat.py` use the real `similarity_score` on the real popular list.
+223 tests that need no network, no database, no RabbitMQ and no downloaded popular list: external calls are replaced with fakes (monkeypatch), and the detector tests use an in-memory fake of the database that models the unique keys and rollback. The rule tests use a small hand-written list of well-known package names (`tests/conftest.py`), and a few of them run the real `similarity_score` on it. One test that checks the downloaded list is skipped when the file is absent.
 
 ## Run the workers in Kubernetes (kind)
 
 The image reads its settings from environment variables, so the same image runs locally and in Kubernetes, and the worker and the detector use the same image with a different command. RabbitMQ and PostgreSQL stay in Docker Compose; the worker and the detector run as Deployments.
 
     kind create cluster --name harvester
+    python -m scripts.update_top_packages    # the image is built from the working directory and must contain the popular list
     docker build -t harvester-worker:0.2 . && kind load docker-image harvester-worker:0.2 --name harvester
     kubectl create configmap harvester-config --from-literal=RABBITMQ_HOST=host.docker.internal --from-literal=POSTGRES_HOST=host.docker.internal --from-literal=POSTGRES_PORT=5434 --from-literal=RUN_FOREVER=1
     kubectl create secret generic harvester-secrets --from-env-file=.env
@@ -114,5 +120,5 @@ Limitations:
 - **Names only.** The detector never looks at a package's contents, author or metadata, so it can only say that a name resembles a popular one, not that a package is harmful.
 - **`lookalike` and `affix` have had no hit on real packages yet.** They are covered by tests with made-up names, and their scores (fixed values) are untested on real data.
 - **Database reconnect tested only with a fake database.** The reconnect-once-and-retry logic has unit tests, but it has not been exercised against a real PostgreSQL restart.
-- The popular list is a snapshot from 2026-12-01 and is not refreshed automatically.
+- **The popular list has to be downloaded by hand** and is not refreshed automatically; the detector does not run without it. The first trial used the upstream snapshot dated 2026-12-01.
 - Legitimate packages with names close to a popular package (plugins, forks, unrelated projects) can be flagged; deciding which findings matter is left to a human.
