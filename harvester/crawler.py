@@ -5,7 +5,7 @@ import httpx
 import pika
 from defusedxml import ElementTree as ET
 
-from harvester.mq import QUEUE, connect, declare_queues
+from harvester.mq import EXCHANGE, connect, declare_queues
 
 FEED_URL = "https://pypi.org/rss/packages.xml"
 HEADERS = {"User-Agent": "harvester-learning-project/0.1 (+https://github.com/sime84694-png)"}
@@ -53,8 +53,8 @@ def main() -> None:
     declare_queues(ch)
     for item in items:
         ch.basic_publish(
-            exchange="",
-            routing_key=QUEUE,
+            exchange=EXCHANGE,
+            routing_key="",
             body=json.dumps(item),
             properties=pika.BasicProperties(delivery_mode=pika.DeliveryMode.Persistent),
         )

@@ -3,19 +3,25 @@ import sys
 
 import pika
 
-from harvester.mq import QUEUE, connect, declare_queues
+from harvester.mq import EXCHANGE, connect, declare_queues
 
-conn = connect()
-ch = conn.channel()
-declare_queues(ch)
 
-for name in sys.argv[1:] or ["requests"]:
-    ch.basic_publish(
-        exchange="",
-        routing_key=QUEUE,
-        body=json.dumps({"package": name}),
-        properties=pika.BasicProperties(delivery_mode=pika.DeliveryMode.Persistent),
-    )
-    print("poslano:", name)
+def main(names: list[str]) -> None:
+    conn = connect()
+    ch = conn.channel()
+    declare_queues(ch)
 
-conn.close()
+    for name in names or ["requests"]:
+        ch.basic_publish(
+            exchange=EXCHANGE,
+            routing_key="",
+            body=json.dumps({"package": name}),
+            properties=pika.BasicProperties(delivery_mode=pika.DeliveryMode.Persistent),
+        )
+        print("poslano:", name)
+
+    conn.close()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
