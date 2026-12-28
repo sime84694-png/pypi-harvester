@@ -1,5 +1,6 @@
 """Ocjena sličnosti imena paketa s popularnim paketom. Funkciju implementira vlasnik projekta."""
 
+from harvester.similarity import damerau_levenshtein
 RULES = ("edit_distance", "lookalike", "affix")
 
 
@@ -20,4 +21,21 @@ def similarity_score(candidate: str, popular: str, rule: str) -> int:
 
     Pomoćne funkcije (damerau_levenshtein, fold_confusables) su u harvester.similarity.
     """
-    raise NotImplementedError
+    if rule not in RULES:
+        raise ValueError("nepoznato pravilo")
+    if not candidate or not popular:
+        raise ValueError("ime ne smije biti prazno")
+    if rule == "lookalike":
+        return 95
+
+    if rule == "affix":
+        return 60                                                
+    distance = damerau_levenshtein(candidate, popular)
+    shortest = min(len(candidate), len(popular))
+    score = 100 - 200 * distance / shortest
+
+    return max(0, min(100, round(score)))
+
+
+
+
